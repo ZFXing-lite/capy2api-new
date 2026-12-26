@@ -1,0 +1,20 @@
+# 二进制
+bin/
+capy2api
+capy2api.exe
+
+# 状态目录：含账号 cookie 与密钥哈希，绝不入库
+data/
+*.state.json
+state.json
+state.key
+
+# 本地环境
+.env
+.env.*
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+*.swp

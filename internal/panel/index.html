@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>capy2api 控制台</title>
+<style>
+  :root{
+    --bg:#0e1013; --panel:#161a20; --panel2:#1d222a; --line:#272d36;
+    --fg:#e6e9ef; --dim:#8b949e; --acc:#c9d1d9; --ok:#3fb950; --warn:#d29922; --err:#f85149; --blue:#58a6ff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:10}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
+  header .ver{font:12px/1 var(--mono);color:var(--dim)}
+  header .grow{flex:1}
+  main{max-width:1180px;margin:0 auto;padding:20px}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  .tab{padding:7px 14px;border:1px solid var(--line);border-radius:7px;background:var(--panel);cursor:pointer;color:var(--dim);font-size:13px}
+  .tab.on{color:var(--fg);border-color:#3d4654;background:var(--panel2)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .card h2{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--acc);letter-spacing:.3px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px 13px}
+  .stat .k{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
+  .stat .v{font:20px/1.3 var(--mono);margin-top:3px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  tr:last-child td{border-bottom:none}
+  code,.mono{font-family:var(--mono);font-size:12px}
+  input,select,textarea{background:var(--bg);border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:8px 10px;font:13px var(--mono);width:100%}
+  textarea{min-height:76px;resize:vertical}
+  label{display:block;font-size:12px;color:var(--dim);margin:10px 0 5px}
+  button{background:var(--panel2);border:1px solid #3d4654;color:var(--fg);border-radius:7px;padding:8px 15px;cursor:pointer;font-size:13px}
+  button:hover{border-color:#59616f}
+  button.primary{background:#21262d;border-color:#3d4654}
+  button.danger{color:var(--err);border-color:#5a2a2a}
+  .badge{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;border:1px solid var(--line);font-family:var(--mono)}
+  .badge.ok{color:var(--ok);border-color:#24412c}
+  .badge.warn{color:var(--warn);border-color:#463a15}
+  .badge.err{color:var(--err);border-color:#5a2a2a}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .muted{color:var(--dim)}
+  .hidden{display:none}
+  .toast{position:fixed;right:18px;bottom:18px;background:var(--panel2);border:1px solid #3d4654;border-radius:8px;padding:11px 16px;font-size:13px;max-width:420px;z-index:99}
+  .toast.err{border-color:#5a2a2a;color:#ffb4ae}
+  .tokens{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .scroll{max-height:420px;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>capy2api</h1>
+  <span class="ver" id="ver">…</span>
+  <span class="grow"></span>
+  <span class="mono muted" id="pool-summary"></span>
+  <button onclick="refreshAll()">刷新</button>
+</header>
+
+<main>
+  <div id="login" class="card hidden">
+    <h2>管理口令</h2>
+    <p class="muted" style="margin-top:0">口令在服务首次启动时打印到控制台，也可用 <code>capy2api admin-key</code> 查看。</p>
+    <label>Admin key</label>
+    <input id="admin-key" placeholder="adm_...">
+    <div style="margin-top:12px"><button class="primary" onclick="saveAdmin()">进入</button></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="tabs">
+      <div class="tab on" data-tab="overview">概览</div>
+      <div class="tab" data-tab="accounts">账号</div>
+      <div class="tab" data-tab="keys">密钥</div>
+      <div class="tab" data-tab="models">模型</div>
+      <div class="tab" data-tab="fingerprint">指纹</div>
+      <div class="tab" data-tab="logs">日志</div>
+      <div class="tab" data-tab="settings">设置</div>
+    </div>
+
+    <!-- 概览 -->
+    <section data-pane="overview">
+      <div class="card">
+        <h2>运行状态</h2>
+        <div class="grid" id="overview-stats"></div>
+      </div>
+      <div class="card">
+        <h2>快速接入</h2>
+        <table>
+          <tr><th style="width:110px">客户端</th><th>命令</th></tr>
+          <tr><td>OpenAI</td><td class="mono" id="hint-openai">—</td></tr>
+          <tr><td>Claude Code</td><td class="mono" id="hint-anthropic">—</td></tr>
+          <tr><td>Codex</td><td class="mono" id="hint-codex">—</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h2>连通性自检</h2>
+        <button class="primary" onclick="testUpstream()">测试全部账号</button>
+        <div id="test-out" class="scroll" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- 账号 -->
+    <section data-pane="accounts" class="hidden">
+      <div class="card">
+        <h2>导入账号</h2>
+        <p class="muted" style="margin-top:0">
+          网页会话：浏览器登录 capy.ai 后，从发往 <code>clerk.capy.ai</code> 的请求里复制 <code>__client</code> cookie 的值。
+        </p>
+        <label>名称（可留空）</label>
+        <input id="acct-name" placeholder="acct-main">
+        <label>Cookie（__client=… 或裸值）</label>
+        <textarea id="acct-cookie" placeholder="__client=eyJ…"></textarea>
+        <div class="row" style="margin-top:10px">
+          <div style="flex:1"><label>官方 API Key（可选，capy_…）</label><input id="acct-apikey" placeholder="capy_…"></div>
+          <div style="flex:1"><label>组织 ID（可留空自动选择）</label><input id="acct-org" placeholder="org_…"></div>
+        </div>
+        <label>该账号独占出口（可选，强烈建议每账号一个）</label>
+        <input id="acct-proxy" placeholder="socks5://127.0.0.1:1080">
+        <div class="row" style="margin-top:12px">
+          <button class="primary" onclick="importAccount()">导入并校验</button>
+          <span class="muted">导入时会真实调用一次上游校验凭据</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>账号保活</h2>
+        <p class="muted" style="margin-top:0">
+          定时向 Clerk 换票做滑动续期，同时同步模型资格；连续两次鉴权失败自动停用并落盘。
+        </p>
+        <div class="row">
+          <button class="primary" onclick="renewAll()">全池立即续期</button>
+          <span class="muted" id="ka-interval"></span>
+        </div>
+        <div class="scroll" style="margin-top:12px"><table id="ka-table">
+          <tr><th>账号</th><th>上次成功</th><th>失败连击</th><th>模型数</th><th>下次</th><th>错误</th></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>账号列表</h2>
+        <div class="scroll"><table id="accounts-table">
+          <tr><th>名称</th><th>状态</th><th>并发</th><th>成功/失败</th><th>平均耗时</th><th>模型</th><th></th></tr>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- 密钥 -->
+    <section data-pane="keys" class="hidden">
+      <div class="card">
+        <h2>签发密钥</h2>
+        <div class="row">
+          <div style="flex:1"><label>名称</label><input id="key-name" placeholder="my-client"></div>
+          <div style="flex:1"><label>RPM（0=不限）</label><input id="key-rpm" type="number" value="0"></div>
+          <div style="flex:1"><label>并发上限（0=不限）</label><input id="key-conc" type="number" value="0"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div style="flex:1"><label>模型白名单（逗号分隔，空=全部）</label><input id="key-models" placeholder="deepseek/deepseek-v4.1-flash-ads"></div>
+          <div style="flex:1"><label>有效期天数（0=永久）</label><input id="key-days" type="number" value="0"></div>
+        </div>
+        <div style="margin-top:12px"><button class="primary" onclick="createKey()">签发</button></div>
+        <div id="new-key" class="hidden" style="margin-top:14px;padding:12px;border:1px solid #24412c;border-radius:8px;background:#101a12">
+          <div class="muted" style="font-size:12px">明文只显示这一次，请立即保存：</div>
+          <div class="mono" id="new-key-val" style="margin-top:6px;font-size:14px;color:#7ee787;word-break:break-all"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>密钥列表</h2>
+        <table id="keys-table">
+          <tr><th>名称</th><th>前缀</th><th>限制</th><th>状态</th><th>创建</th><th></th></tr>
+        </table>
+      </div>
+    </section>
+
+    <!-- 模型 -->
+    <section data-pane="models" class="hidden">
+      <div class="card">
+        <h2>可用免费模型</h2>
+        <p class="muted" style="margin-top:0">只列出通过「广告标记 + Capy 路由 + 零价格」三重校验的模型。</p>
+        <div class="scroll"><table id="models-table">
+          <tr><th>ID</th><th>名称</th><th>上下文</th><th>输出</th><th>思考档位</th></tr>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- 指纹 / 风控隔离 -->
+    <section data-pane="fingerprint" class="hidden">
+      <div class="card">
+        <h2>隔离体检</h2>
+        <p class="muted" style="margin-top:0">
+          每个账号从自己的 ID 派生独立指纹（UA / 时区 / 语言 / client-id / 屏幕），
+          并可绑定独立出口。整池共用一套身份时，上游一次判定就能把账号全部关联起来。
+        </p>
+        <div class="row"><button class="primary" onclick="loadFingerprint()">重新体检</button></div>
+        <div class="grid" id="fp-stats" style="margin-top:12px"></div>
+        <div id="fp-issues" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>账号指纹</h2>
+        <div class="scroll"><table id="fp-table">
+          <tr><th>账号</th><th>UA 平台</th><th>时区</th><th>语言</th><th>client-id</th><th>出口</th></tr>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- 日志 -->
+    <section data-pane="logs" class="hidden">
+      <div class="card">
+        <h2>最近调用</h2>
+        <div class="scroll"><table id="logs-table">
+          <tr><th>时间</th><th>协议</th><th>模型</th><th>状态</th><th>首字</th><th>总耗时</th><th>token</th><th>错误</th></tr>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section data-pane="settings" class="hidden">
+      <div class="card">
+        <h2>引擎参数</h2>
+        <div class="row">
+          <div style="flex:1"><label>线程模式</label>
+            <select id="cfg-mode">
+              <option value="thread">thread（派生子线程，推荐）</option>
+              <option value="web">web（项目 + 云机器）</option>
+              <option value="device">device（需桌面端在线）</option>
+            </select>
+          </div>
+          <div style="flex:1"><label>回合超时（秒）</label><input id="cfg-timeout" type="number"></div>
+          <div style="flex:1"><label>排队判定（秒）</label><input id="cfg-queue" type="number"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div style="flex:1"><label>工具轮次上限</label><input id="cfg-steps" type="number"></div>
+          <div style="flex:1"><label>实时通道</label><select id="cfg-realtime"><option value="1">开启</option><option value="0">关闭</option></select></div>
+          <div style="flex:1"><label>会话复用</label><select id="cfg-reuse"><option value="1">开启</option><option value="0">关闭</option></select></div>
+        </div>
+        <div style="margin-top:14px" class="row">
+          <button class="primary" onclick="saveSettings()">保存</button>
+          <button onclick="cleanupThreads()">清理上游残留线程</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const S = {
+  adminKey: localStorage.getItem('capy2api_admin') || '',
+  models: [],
+};
+
+function toast(msg, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast' + (isErr ? ' err' : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 4200);
+  el.classList.remove('hidden');
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({'content-type': 'application/json'}, opts.headers || {});
+  if (S.adminKey) headers['authorization'] = 'Bearer ' + S.adminKey;
+  const res = await fetch(path, Object.assign({}, opts, {headers}));
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = {raw: text}; }
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function saveAdmin() {
+  S.adminKey = document.getElementById('admin-key').value.trim();
+  localStorage.setItem('capy2api_admin', S.adminKey);
+  boot();
+}
+
+function badge(text, kind) { return '<span class="badge ' + (kind||'') + '">' + text + '</span>'; }
+
+async function boot() {
+  try {
+    const st = await api('/admin/settings');
+    document.getElementById('login').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('ver').textContent = 'v' + st.version;
+    fillSettings(st);
+    refreshAll();
+  } catch (e) {
+    document.getElementById('login').classList.remove('hidden');
+    document.getElementById('app').classList.add('hidden');
+  }
+}
+
+async function refreshAll() {
+  if (!S.adminKey) return;
+  try {
+    const st = await api('/status');
+    const p = st.pool || {};
+    document.getElementById('pool-summary').textContent =
+      '账号 ' + (p.healthy||0) + '/' + (p.total||0) + ' 可用 · 并发 ' + (p.inflight||0) + '/' + (p.max_concurrent||0);
+    const stats = [
+      ['账号总数', p.total||0], ['健康', p.healthy||0], ['冷却', p.cooling||0],
+      ['停用', p.disabled||0], ['进行中', p.inflight||0], ['运行时长', (st.uptime||0)+'s'],
+    ];
+    document.getElementById('overview-stats').innerHTML = stats.map(([k,v]) =>
+      '<div class="stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>').join('');
+    const base = location.origin;
+    document.getElementById('hint-openai').textContent = 'OPENAI_BASE_URL=' + base + '/v1  OPENAI_API_KEY=sk-capy-…';
+    document.getElementById('hint-anthropic').textContent = 'ANTHROPIC_BASE_URL=' + base + '  ANTHROPIC_AUTH_TOKEN=sk-capy-…';
+    document.getElementById('hint-codex').textContent = 'base_url=' + base + '/v1  wire_api=responses';
+  } catch (e) { toast(e.message, true); }
+  loadAccounts(); loadKeys(); loadModels(); loadLogs(); loadKeepalive(); loadFingerprint();
+}
+
+async function loadAccounts() {
+  try {
+    const d = await api('/admin/accounts');
+    const rows = (d.accounts||[]).map(a => {
+      const s = a.stats || {};
+      let state = badge('正常','ok');
+      if (s.disabled) state = badge('停用','err');
+      else if (s.cooldown_sec) state = badge('冷却 '+s.cooldown_sec+'s','warn');
+      const models = (a.models||[]).length;
+      return '<tr>' +
+        '<td><div>'+a.name+'</div><div class="tokens">'+a.id+(a.org?' · '+a.org:'')+'</div></td>' +
+        '<td>'+state+'</td>' +
+        '<td class="mono">'+(s.inflight||0)+'</td>' +
+        '<td class="mono">'+(s.ok||0)+' / '+(s.fail||0)+'</td>' +
+        '<td class="mono">'+(s.avg_ms||0)+' ms</td>' +
+        '<td class="mono">'+models+'</td>' +
+        '<td><button onclick="acctAction(\''+a.id+'\',\''+(s.disabled?'enable':'disable')+'\')">'+(s.disabled?'启用':'停用')+'</button> ' +
+        '<button class="danger" onclick="delAccount(\''+a.id+'\')">删除</button></td>' +
+        '</tr>';
+    }).join('');
+    document.getElementById('accounts-table').innerHTML =
+      '<tr><th>名称</th><th>状态</th><th>并发</th><th>成功/失败</th><th>平均耗时</th><th>模型</th><th></th></tr>' + rows;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function importAccount() {
+  const body = {
+    name: document.getElementById('acct-name').value.trim(),
+    cookie: document.getElementById('acct-cookie').value.trim(),
+    api_key: document.getElementById('acct-apikey').value.trim(),
+    org: document.getElementById('acct-org').value.trim(),
+    proxy: (document.getElementById('acct-proxy') || {}).value || '',
+  };
+  try {
+    await api('/admin/accounts', {method:'POST', body: JSON.stringify(body)});
+    toast('账号已导入');
+    document.getElementById('acct-cookie').value = '';
+    document.getElementById('acct-apikey').value = '';
+    loadAccounts(); refreshAll();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadKeepalive() {
+  try {
+    const d = await api('/admin/keepalive');
+    const rows = (d.statuses||[]).map(s => {
+      const ok = s.last_ok ? new Date(s.last_ok).toLocaleTimeString() : '—';
+      const next = s.next_run ? new Date(s.next_run).toLocaleTimeString() : '—';
+      const streak = s.fail_streak > 0 ? badge(s.fail_streak, 'warn') : '0';
+      return '<tr><td>'+s.name+'</td><td class="mono">'+ok+'</td><td>'+streak+'</td>'+
+        '<td class="mono">'+(s.models||0)+'</td><td class="mono">'+next+'</td>'+
+        '<td class="tokens">'+(s.last_error||'')+'</td></tr>';
+    }).join('');
+    document.getElementById('ka-table').innerHTML =
+      '<tr><th>账号</th><th>上次成功</th><th>失败连击</th><th>模型数</th><th>下次</th><th>错误</th></tr>' + rows;
+    document.getElementById('ka-interval').textContent = d.interval ? ('间隔 ' + Math.round(d.interval/60) + ' 分钟') : '';
+  } catch (e) { /* 保活可能被关闭 */ }
+}
+
+async function renewAll() {
+  toast('正在续期…');
+  try {
+    const d = await api('/admin/keepalive', {method:'POST', body: JSON.stringify({action:'all'})});
+    const okN = (d.results||[]).filter(r=>r.ok).length;
+    toast('续期完成：' + okN + '/' + (d.results||[]).length + ' 成功');
+    loadKeepalive(); loadAccounts();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadFingerprint() {
+  try {
+    const d = await api('/admin/fingerprint');
+    const cls = d.verdict === 'isolated' ? 'ok' : 'err';
+    document.getElementById('fp-stats').innerHTML = [
+      ['账号数', (d.accounts||[]).length],
+      ['最大相似度', (d.max_similarity||0).toFixed(2)],
+      ['平均相似度', (d.avg_similarity||0).toFixed(2)],
+      ['不同 UA', d.distinct_ua||0],
+      ['不同时区', d.distinct_tz||0],
+      ['不同出口', d.distinct_proxy||0],
+    ].map(([k,v]) => '<div class="stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>').join('')
+      + '<div class="stat"><div class="k">结论</div><div class="v">'+badge(d.verdict, cls)+'</div></div>';
+
+    const issues = d.issues||[];
+    document.getElementById('fp-issues').innerHTML = issues.length
+      ? issues.map(i => '<div style="color:#ffb4ae">⚠ '+i+'</div>').join('')
+      : '<div style="color:#7ee787">✓ 指纹已互相解耦，未发现聚类信号</div>';
+
+    const rows = (d.accounts||[]).map(a => {
+      const f = a.fingerprint || {};
+      const plat = (f.ua_platform||'').replace(/"/g,'');
+      return '<tr><td>'+a.name+'<div class="tokens">'+a.id+'</div></td>'+
+        '<td>'+plat+'</td><td class="mono">'+(f.timezone||'')+'</td>'+
+        '<td class="mono">'+(f.locale||'')+'</td>'+
+        '<td class="mono">'+(f.client_id||'')+'</td>'+
+        '<td class="mono">'+(a.proxy||'（全局）')+'</td></tr>';
+    }).join('');
+    document.getElementById('fp-table').innerHTML =
+      '<tr><th>账号</th><th>UA 平台</th><th>时区</th><th>语言</th><th>client-id</th><th>出口</th></tr>' + rows;
+  } catch (e) { /* 无账号时不打扰 */ }
+}
+
+async function acctAction(id, action) {
+  try {
+    await api('/admin/accounts/' + id, {method:'POST', body: JSON.stringify({action})});
+    loadAccounts();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function delAccount(id) {
+  if (!confirm('删除账号 ' + id + '？')) return;
+  try {
+    await api('/admin/accounts/' + id, {method:'DELETE'});
+    toast('已删除'); loadAccounts(); refreshAll();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadKeys() {
+  try {
+    const d = await api('/admin/keys');
+    const rows = (d.keys||[]).map(k => {
+      const lim = [];
+      if (k.rpm) lim.push('RPM '+k.rpm);
+      if (k.max_concurrent) lim.push('并发 '+k.max_concurrent);
+      if (k.models && k.models.length) lim.push(k.models.length+' 模型');
+      if (k.expires_at) lim.push('到期 '+k.expires_at.slice(0,10));
+      return '<tr>' +
+        '<td>'+k.name+'</td>' +
+        '<td class="mono">'+k.prefix+'…</td>' +
+        '<td class="mono">'+(lim.join(' · ')||'不限')+'</td>' +
+        '<td>'+(k.disabled?badge('停用','err'):badge('启用','ok'))+'</td>' +
+        '<td class="mono">'+k.created_at.slice(0,10)+'</td>' +
+        '<td><button onclick="toggleKey(\''+k.id+'\','+(!k.disabled)+')">'+(k.disabled?'启用':'停用')+'</button> ' +
+        '<button class="danger" onclick="delKey(\''+k.id+'\')">删除</button></td>' +
+        '</tr>';
+    }).join('');
+    document.getElementById('keys-table').innerHTML =
+      '<tr><th>名称</th><th>前缀</th><th>限制</th><th>状态</th><th>创建</th><th></th></tr>' + rows;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function createKey() {
+  const models = document.getElementById('key-models').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const body = {
+    name: document.getElementById('key-name').value.trim(),
+    rpm: +document.getElementById('key-rpm').value || 0,
+    max_concurrent: +document.getElementById('key-conc').value || 0,
+    expires_in_days: +document.getElementById('key-days').value || 0,
+    models,
+  };
+  try {
+    const d = await api('/admin/keys', {method:'POST', body: JSON.stringify(body)});
+    document.getElementById('new-key').classList.remove('hidden');
+    document.getElementById('new-key-val').textContent = d.key;
+    loadKeys();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function toggleKey(id, disabled) {
+  try { await api('/admin/keys/'+id, {method:'POST', body: JSON.stringify({disabled})}); loadKeys(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function delKey(id) {
+  if (!confirm('删除该密钥？')) return;
+  try { await api('/admin/keys/'+id, {method:'DELETE'}); loadKeys(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadModels() {
+  try {
+    const d = await api('/v1/models');
+    S.models = d.data || [];
+    const rows = S.models.map(m => {
+      const c = m.capy || {};
+      return '<tr><td class="mono">'+m.id+'</td><td>'+m.owned_by+'</td>' +
+        '<td class="mono">'+(m.context_window||'—')+'</td><td class="mono">'+(m.max_output_tokens||'—')+'</td>' +
+        '<td class="mono">'+(c.reasoning_efforts||[]).join(', ')||'—' +'</td></tr>';
+    }).join('');
+    document.getElementById('models-table').innerHTML =
+      '<tr><th>ID</th><th>名称</th><th>上下文</th><th>输出</th><th>思考档位</th></tr>' + rows;
+  } catch (e) { /* 无模型时不打扰 */ }
+}
+
+async function loadLogs() {
+  try {
+    const d = await api('/admin/logs?limit=80');
+    const rows = (d.logs||[]).map(l => {
+      const ok = l.status < 400;
+      return '<tr>' +
+        '<td class="mono">'+new Date(l.at).toLocaleTimeString()+'</td>' +
+        '<td>'+l.protocol+'</td>' +
+        '<td class="mono">'+(l.model||'—')+'</td>' +
+        '<td>'+(ok?badge(l.status,'ok'):badge(l.status,'err'))+'</td>' +
+        '<td class="mono">'+(l.ttfb_ms||0)+'</td>' +
+        '<td class="mono">'+(l.total_ms||0)+'</td>' +
+        '<td class="tokens">'+(l.in_tokens||0)+'→'+(l.out_tokens||0)+'</td>' +
+        '<td class="tokens">'+(l.error||'')+'</td>' +
+        '</tr>';
+    }).join('');
+    document.getElementById('logs-table').innerHTML =
+      '<tr><th>时间</th><th>协议</th><th>模型</th><th>状态</th><th>首字</th><th>总耗时</th><th>token</th><th>错误</th></tr>' + rows;
+  } catch (e) { }
+}
+
+async function testUpstream() {
+  const out = document.getElementById('test-out');
+  out.innerHTML = '<span class="muted">测试中…（逐个账号拉模型目录）</span>';
+  try {
+    const d = await api('/admin/test');
+    out.innerHTML = (d.results||[]).map(r =>
+      '<div style="margin-bottom:8px">' +
+      (r.ok ? badge('OK','ok') : badge('FAIL','err')) + ' <b>'+r.name+'</b> <span class="tokens">'+r.ms+'ms</span>' +
+      (r.error ? '<div class="tokens" style="color:#ffb4ae">'+r.error+'</div>' : '') +
+      (r.models && r.models.length ? '<div class="tokens">'+r.models.join(', ')+'</div>' : '') +
+      '</div>').join('') || '<span class="muted">没有账号</span>';
+  } catch (e) { out.innerHTML = '<span style="color:#ffb4ae">'+e.message+'</span>'; }
+}
+
+async function cleanupThreads() {
+  if (!confirm('清理面板与网关创建的上游线程？')) return;
+  try {
+    const d = await api('/admin/cleanup', {method:'POST'});
+    toast('已清理 ' + d.removed + ' 条线程');
+  } catch (e) { toast(e.message, true); }
+}
+
+function fillSettings(st) {
+  const e = st.engine || {};
+  document.getElementById('cfg-mode').value = e.mode || 'thread';
+  document.getElementById('cfg-timeout').value = e.turn_timeout_sec || 360;
+  document.getElementById('cfg-queue').value = e.queue_timeout_sec || 30;
+  document.getElementById('cfg-steps').value = e.max_tool_steps || 12;
+  document.getElementById('cfg-realtime').value = e.realtime ? '1' : '0';
+  document.getElementById('cfg-reuse').value = e.reuse ? '1' : '0';
+}
+
+async function saveSettings() {
+  const body = {
+    mode: document.getElementById('cfg-mode').value,
+    turn_timeout_sec: +document.getElementById('cfg-timeout').value,
+    queue_timeout_sec: +document.getElementById('cfg-queue').value,
+    max_tool_steps: +document.getElementById('cfg-steps').value,
+    realtime: document.getElementById('cfg-realtime').value === '1',
+    reuse: document.getElementById('cfg-reuse').value === '1',
+  };
+  try { await api('/admin/settings', {method:'POST', body: JSON.stringify(body)}); toast('已保存'); }
+  catch (e) { toast(e.message, true); }
+}
+
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+    t.classList.add('on');
+    document.querySelectorAll('[data-pane]').forEach(p => {
+      p.classList.toggle('hidden', p.dataset.pane !== t.dataset.tab);
+    });
+  };
+});
+
+document.getElementById('admin-key').value = S.adminKey;
+boot();
+setInterval(() => { if (S.adminKey) refreshAll(); }, 8000);
+</script>
+</body>
+</html>

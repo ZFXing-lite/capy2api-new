@@ -1,0 +1,12 @@
+# dsh / 任意 OpenAI 兼容客户端的 provider 配置
+# 注意：base_url 末尾要带 /v1
+providers:
+  capy:
+    base_url: http://127.0.0.1:7864/v1
+    api_key: sk-capy-你的密钥
+    models:
+      - deepseek/deepseek-v4.1-flash-ads
+    # 上游不支持强制输出长度，客户端不要依赖 max_tokens 截断
+    context_window: 200000
+    supports_tools: true
+    supports_streaming_usage: true
