@@ -18,3 +18,12 @@ state.key
 .vscode/
 .DS_Store
 *.swp
+
+# 注册机产物：含账号密码与 cookie，绝不入库
+regtool/accounts/
+accounts/
+*.account.json
+proxies.txt
+**/__pycache__/
+*.pyc
+.pytest_cache/
